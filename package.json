@@ -1,0 +1,36 @@
+{
+  "name": "scanledger",
+  "version": "1.0.0",
+  "description": "ScanLedger: AI invoice and receipt extractor. Photo or PDF in, verified Excel out.",
+  "author": "Nimra Imran",
+  "license": "UNLICENSED",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "test": "vitest run"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "@fontsource/jetbrains-mono": "^6.0.1",
+    "@fontsource/manrope": "^6.0.0",
+    "@fontsource/noto-naskh-arabic": "^6.0.0",
+    "@fontsource/sora": "^6.0.1",
+    "@vercel/blob": "^3.0.1",
+    "exceljs": "^4.4.0",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "react-router-dom": "^6.30.6",
+    "tesseract.js": "^5.1.1",
+    "three": "^0.170.0"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-react": "^4.7.0",
+    "vite": "^5.4.21",
+    "vitest": "^2.1.9"
+  }
+}
