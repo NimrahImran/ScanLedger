@@ -180,39 +180,60 @@ async function askModel(model, data, mime, signal) {
   throw new GeminiError('no API key', 503, false);
 }
 
-const PER_MODEL_MS = 24_000;
+const PER_MODEL_MS = 20_000; // a model silent this long counts as down
+const STAGGER_MS = 6_000;    // if the current model has not answered by then, the next one starts too
 
-// Reads one document image or PDF. Returns { model, data, attempts }.
+// Reads one document image or PDF. Models are raced: the best one starts first; if it has not answered
+// after STAGGER_MS (or fails), the next one starts as well. The first good answer wins; the rest are cancelled.
 export async function extractDocument(base64, mime, { deadlineMs = 52_000, attempts = [] } = {}) {
-  const start = Date.now();
   const order = orderModels(await listModels())
     // Gemma models do not read PDFs: only images go to them.
     .filter((m) => !(mime === 'application/pdf' && isGemma(m)));
-  const errors = [];
-  for (const model of order) {
-    const left = deadlineMs - (Date.now() - start);
-    if (left < 4000) break;
-    const ctl = new AbortController();
-    const timer = setTimeout(() => ctl.abort(), Math.min(PER_MODEL_MS, left));
-    const t0 = Date.now();
-    try {
-      const data = await askModel(model, base64, mime, ctl.signal);
-      attempts.push({ model, ok: true, ms: Date.now() - t0 });
-      lastGood = model;
-      cooldown.delete(model);
-      return { model, data, attempts };
-    } catch (err) {
-      const timedOut = ctl.signal.aborted;
-      const e = timedOut ? new GeminiError(`no answer within ${Math.round((Date.now() - t0) / 1000)}s`, 504, true) : err;
-      attempts.push({ model, ok: false, ms: Date.now() - t0, error: String(e.message).slice(0, 140) });
-      errors.push(`${model}: ${String(e.message).slice(0, 140)}`);
-      if (!(e instanceof GeminiError) || !e.retryable) throw e;
-      cooldown.set(model, Date.now() + COOLDOWN_MS);
-      if (lastGood === model) lastGood = null;
-    } finally {
-      clearTimeout(timer);
+  return new Promise((resolve, reject) => {
+    const start = Date.now();
+    const live = new Map();
+    const errors = [];
+    let next = 0; let running = 0; let done = false; let stagger = null;
+    const finish = (fn, v) => {
+      if (done) return;
+      done = true; clearTimeout(stagger); clearTimeout(overall);
+      for (const c of live.values()) c.abort();
+      fn(v);
+    };
+    const overall = setTimeout(() => fail(), deadlineMs);
+    function fail() {
+      const busy = errors.some((x) => /quota|429|exhausted|rate|demand/i.test(x));
+      finish(reject, new GeminiError(errors.join(' | ') || 'no model answered in time', busy ? 429 : 503, false));
     }
-  }
-  const busy = errors.some((x) => /quota|429|exhausted|rate/i.test(x));
-  throw new GeminiError(errors.join(' | ') || 'no model available', busy ? 429 : 503, false);
+    function launch() {
+      clearTimeout(stagger);
+      if (done) return;
+      if (next >= order.length || Date.now() - start > deadlineMs - 4000) { if (running === 0) fail(); return; }
+      const model = order[next++];
+      running++;
+      const ctl = new AbortController();
+      live.set(model, ctl);
+      const t0 = Date.now();
+      const timer = setTimeout(() => ctl.abort(), PER_MODEL_MS);
+      stagger = setTimeout(launch, STAGGER_MS);
+      askModel(model, base64, mime, ctl.signal).then((data) => {
+        clearTimeout(timer); live.delete(model); running--;
+        if (done) return;
+        attempts.push({ model, ok: true, ms: Date.now() - t0 });
+        lastGood = model; cooldown.delete(model);
+        finish(resolve, { model, data, attempts });
+      }, (err) => {
+        clearTimeout(timer); live.delete(model); running--;
+        if (done) return;
+        const e = ctl.signal.aborted ? new GeminiError(`no answer within ${Math.round((Date.now() - t0) / 1000)}s`, 504, true) : err;
+        attempts.push({ model, ok: false, ms: Date.now() - t0, error: String(e.message).slice(0, 140) });
+        errors.push(`${model}: ${String(e.message).slice(0, 140)}`);
+        if (e instanceof GeminiError && e.retryable) { cooldown.set(model, Date.now() + COOLDOWN_MS); if (lastGood === model) lastGood = null; }
+        else if (!(e instanceof GeminiError)) { /* network or parse problem: try the next model */ }
+        launch(); // a failure starts the next model at once
+      });
+    }
+    if (!order.length) return fail();
+    launch();
+  });
 }
