@@ -1,16 +1,17 @@
-import { lazy, Suspense } from 'react';
+import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Arrow, Sparkle, Check, Sheet, Calc, Receipt, Layers, Globe, Shield, CheckCircle } from '../components/Icons.jsx';
 import PipelineFlow from '../components/PipelineFlow.jsx';
 import { useReveal } from '../lib/useReveal.js';
 import { SAMPLES } from '../data/samples.js';
 
-const FolderScene = lazy(() => import('../components/FolderScene.jsx'));
+import FolderScene from '../components/FolderScene.jsx';
 const sample = SAMPLES[0].saved;
 const money = (n) => n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 export default function Home() {
   useReveal();
+  const [live, setLive] = useState(false);
   return (
     <>
       <section className="hero" aria-labelledby="hero-title">
@@ -30,8 +31,12 @@ export default function Home() {
               <span className="chip">PKR · AED · SAR · USD</span>
             </div>
           </div>
-          <div className="hero-stage">
-            <Suspense fallback={null}><FolderScene /></Suspense>
+          <div className={`hero-stage${live ? ' live' : ''}`}>
+            <picture>
+              <source media="(max-width: 640px)" srcSet="/media/hero-poster-phone.webp" />
+              <img className="hero-poster" src="/media/hero-poster.webp" alt="" aria-hidden="true" fetchpriority="high" />
+            </picture>
+            <FolderScene onReady={() => setLive(true)} />
             <div className="float-card" style={{ left: '0%', bottom: '2%' }}>
               <span className="fc-icon"><CheckCircle size={20} /></span>
               <span><b>Math check passed</b><span>4,860 + 243 GST = 5,103</span></span>

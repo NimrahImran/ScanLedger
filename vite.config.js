@@ -4,7 +4,7 @@ import react from '@vitejs/plugin-react';
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), '');
   // Absolute address used by link-preview cards (WhatsApp, LinkedIn). Override with VITE_SITE_URL.
-  process.env.VITE_SITE_URL = (env.VITE_SITE_URL || 'https://scanledger-gamma.vercel.app').replace(/\/$/, '');
+  process.env.VITE_SITE_URL = (env.VITE_SITE_URL || 'https://scanledger-ai.vercel.app').replace(/\/$/, '');
   return {
     plugins: [react()],
     build: {

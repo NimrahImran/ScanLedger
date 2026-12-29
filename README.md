@@ -2,7 +2,7 @@
 
 **AI invoice and receipt extractor.** Snap a photo or drop a PDF: ScanLedger reads the vendor, date, every line item, tax and total with a vision language model, **checks that the numbers add up**, and exports a clean, styled Excel sheet.
 
-**Live:** https://scanledger-gamma.vercel.app
+**Live:** https://scanledger-ai.vercel.app
 
 ![ScanLedger hero: a glossy 3D folder opens and invoices fly out](docs/hero.jpg)
 

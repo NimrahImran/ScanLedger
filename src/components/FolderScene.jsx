@@ -109,21 +109,21 @@ function webglOk() {
   try { const c = document.createElement('canvas'); return !!(window.WebGLRenderingContext && (c.getContext('webgl2') || c.getContext('webgl'))); } catch { return false; }
 }
 
-export default function FolderScene() {
+export default function FolderScene({ onReady }) {
   const host = useRef(null);
   const [failed, setFailed] = useState(false);
 
   useEffect(() => {
     const el = host.current;
     if (!el) return undefined;
-    if (!webglOk()) { setFailed(true); return undefined; }
+    if (!webglOk()) { setFailed(true); onReady?.(); return undefined; }
     const reduce = window.matchMedia('(prefers-reduced-motion: reduce)');
     const small = window.innerWidth < 700;
 
     let renderer;
     try {
       renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'high-performance' });
-    } catch { setFailed(true); return undefined; }
+    } catch { setFailed(true); onReady?.(); return undefined; }
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, small ? 1.6 : 1.8));
     renderer.toneMapping = THREE.NeutralToneMapping;
     renderer.toneMappingExposure = 1.0;
@@ -194,6 +194,8 @@ export default function FolderScene() {
       return { mesh, base, i, lean: [-0.16, 0.12, 0.2, -0.08, 0.06][i], slot: [-0.62, 0.05, 0.6, -0.28, 0.32][i], drift: [-1.15, 0.55, 1.35, -0.7, 1.0][i], spin: [-0.5, 0.35, 0.55, -0.4, 0.45][i] };
     });
     const CYCLE = 8;
+    // seconds into the timeline the live scene starts at: the folder has landed and opened, the first invoice is rising
+    const START_AT = new URLSearchParams(window.location.search).has('intro') ? 0 : 1.25;
 
     // ---- glass bubbles ----
     const bubbleMat = new THREE.MeshPhysicalMaterial({ color: '#ffffff', roughness: 0.04, transmission: 1, thickness: 0.35, ior: 1.33, clearcoat: 1, transparent: true, opacity: 0.95, attenuationColor: new THREE.Color('#d9fff3'), attenuationDistance: 2 });
@@ -250,7 +252,7 @@ export default function FolderScene() {
     // Places everything for time t (seconds since start).
     function pose(t) {
       // intro: spin in from the side and grow (like a card being dealt)
-      const intro = clamp01(t / 1.7);
+      const intro = clamp01(t / 1.0);
       const s = 0.35 + 0.65 * easeOutBack(intro);
       root.scale.setScalar(s);
       pointer.x += (pointer.tx - pointer.x) * 0.05;
@@ -263,12 +265,12 @@ export default function FolderScene() {
       root.position.x = narrow ? 0 : 0.15;
 
       // flap opens after the folder lands, then breathes a little
-      const open = smooth(1.5, 2.4, t);
+      const open = smooth(0.55, 1.15, t);
       frontPivot.rotation.x = open * (0.42 + Math.sin(t * 1.1) * 0.03);
 
       // papers: rise out of the folder, curl, and fly up and away; a new one follows
       papers.forEach((p) => {
-        const local = t - 2.0 - p.i * (CYCLE / papers.length);
+        const local = t - 0.75 - p.i * (CYCLE / papers.length);
         const m = p.mesh;
         if (local < 0) { m.visible = false; return; }
         m.visible = true;
@@ -298,11 +300,14 @@ export default function FolderScene() {
     }
 
     let raf = 0; let visible = true; let start = performance.now(); let paused = 0; let pausedAt = 0;
+    let shown = false;
+    const ready = () => { if (!shown) { shown = true; requestAnimationFrame(() => onReady?.()); } };
     const loop = () => {
       raf = requestAnimationFrame(loop);
       if (!visible || document.hidden) return;
       pose((performance.now() - start - paused) / 1000);
       renderer.render(scene, camera);
+      ready();
     };
     const io = new IntersectionObserver(([e]) => {
       if (e.isIntersecting && !visible) paused += performance.now() - pausedAt;
@@ -311,8 +316,8 @@ export default function FolderScene() {
     }, { threshold: 0.02 });
     io.observe(el);
 
-    function still() { cancelAnimationFrame(raf); pose(5.1); renderer.render(scene, camera); }
-    function play() { cancelAnimationFrame(raf); start = performance.now() - (reduce.matches ? 5100 : 0); paused = 0; loop(); }
+    function still() { cancelAnimationFrame(raf); pose(5.1); renderer.render(scene, camera); ready(); }
+    function play() { cancelAnimationFrame(raf); start = performance.now() - (reduce.matches ? 5100 : START_AT * 1000); paused = 0; loop(); }
     const onReduce = () => (reduce.matches ? still() : play());
     if (reduce.matches) still(); else play();
     reduce.addEventListener?.('change', onReduce);
