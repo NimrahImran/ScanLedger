@@ -456,7 +456,7 @@ pre.json .n { color: #FFD9A3; }
   .t-step .t-why { grid-column: 2; }
 }
 @media (max-width: 860px) {
-  .feature-grid, .formats { grid-template-columns: 1fr; }
+  .feature-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .flow-svg.h { display: none; }
   .flow-svg.v { display: block; }
   .flow-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -480,7 +480,7 @@ pre.json .n { color: #FFD9A3; }
   .xl th, .xl td { padding: 9px 10px; }
   .xl { font-size: 14px; }
   .hero-actions .btn { width: 100%; }
-  .bento, .audience { grid-template-columns: 1fr; }
+  .bento, .audience, .feature-grid, .formats { grid-template-columns: 1fr; }
   .bento .wide { grid-column: auto; }
   .fields, .form-row { grid-template-columns: 1fr; }
   .samples { grid-template-columns: 1fr; }
