@@ -111,6 +111,13 @@ export function normalizeReceipt(raw = {}) {
   };
 }
 
+// 6767.7 -> "6,767.70": numbers in messages look the way they are printed on a receipt.
+export const money = (n) => Number(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const diffText = (expected, printed) => {
+  const d = round2(printed - expected);
+  return `${money(Math.abs(d))} ${d > 0 ? 'more' : 'less'}`;
+};
+
 // Allows for rounding (a few paisa or fils), never for a real mistake.
 const near = (a, b) => Math.abs(a - b) <= 0.05 + Math.abs(b) * 0.0001;
 
@@ -128,27 +135,33 @@ export function checkReceipt(r) {
 
   lines.forEach((it, i) => {
     if (it.quantity !== null && it.unit_price !== null && it.amount !== null && !near(round2(it.quantity * it.unit_price), it.amount)) {
-      issues.push({ field: `line_items.${i}`, text: `Line ${i + 1}: ${it.quantity} × ${it.unit_price} is not ${it.amount}.` });
+      issues.push({ field: `line_items.${i}`, text: `Line ${i + 1}: ${it.quantity} × ${money(it.unit_price)} = ${money(it.quantity * it.unit_price)}, but the line says ${money(it.amount)}.` });
     }
   });
 
   const base = r.subtotal ?? (lines.length ? sumLines : null);
   if (lines.length && r.subtotal !== null && r.subtotal !== undefined) {
     if (near(sumLines, r.subtotal)) passed.push('Line items add up to the subtotal.');
-    else issues.push({ field: 'subtotal', text: `Line items add up to ${sumLines}, but the subtotal says ${r.subtotal}.` });
+    else issues.push({ field: 'subtotal', text: `Line items add up to ${money(sumLines)}, but the printed subtotal is ${money(r.subtotal)} (${diffText(sumLines, r.subtotal)}).` });
   }
 
   if (base !== null && r.total !== null && r.total !== undefined) {
+    const extras = (r.discount ?? 0) || r.tax_amount || r.service_charge || r.tip;
     const expected = round2(base - (r.discount ?? 0) + (r.tax_amount ?? 0) + (r.service_charge ?? 0) + (r.tip ?? 0));
+    // what "expected" is made of, in the words printed on the receipt
+    const what = r.subtotal !== null && r.subtotal !== undefined
+      ? (extras ? 'Subtotal, tax and charges' : 'The subtotal')
+      : (extras ? 'Line items, tax and charges' : 'Line items');
+    const one = what === 'The subtotal';
     // Many receipts print prices with tax already included: the total then equals the subtotal.
-    if (near(expected, r.total) || (r.tax_amount && near(base, r.total))) passed.push('Subtotal, tax and charges add up to the total.');
-    else issues.push({ field: 'total', text: `Subtotal and charges come to ${expected}, but the total says ${r.total}.` });
+    if (near(expected, r.total) || (r.tax_amount && near(base, r.total))) passed.push(`${what} ${one ? 'matches' : 'add up to'} the total.`);
+    else issues.push({ field: 'total', text: `${what} ${one ? 'comes' : 'come'} to ${money(expected)}, but the printed total is ${money(r.total)} (${diffText(expected, r.total)}).` });
   }
 
   if (r.tax_rate && r.tax_amount && base) {
     const expectedTax = round2((base - (r.discount ?? 0)) * r.tax_rate / 100);
     if (near(expectedTax, r.tax_amount) || Math.abs(expectedTax - r.tax_amount) <= 1) passed.push(`Tax matches ${r.tax_rate}%.`);
-    else issues.push({ field: 'tax_amount', text: `${r.tax_rate}% of ${base} is ${expectedTax}, but the tax says ${r.tax_amount}.` });
+    else issues.push({ field: 'tax_amount', text: `${r.tax_rate}% of ${money(base - (r.discount ?? 0))} is ${money(expectedTax)}, but the printed tax is ${money(r.tax_amount)}.` });
   }
 
   const status = issues.length === 0 ? (passed.length ? 'verified' : 'unchecked') : 'review';
